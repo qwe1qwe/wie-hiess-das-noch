@@ -3,7 +3,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Wie hieß das noch?</title>
 <meta name="description" content="Akinator für vergessene Film-, Serien- und Liedtitel: Fragen beantworten, Hinweise einwerfen, Titel wiederfinden. A guessing game for movie, show and song titles you can’t remember.">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src 'self'; img-src data:; connect-src https://api.anthropic.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src 'self'; img-src data:; connect-src https://openrouter.ai https://api.anthropic.com; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect y='7' width='32' height='23' rx='6' fill='%23d8392b'/%3E%3Crect x='4' y='11' width='24' height='15' rx='4' fill='%23fff7e2'/%3E%3Cpath d='M16 8 9 1M16 8l7-6' stroke='%232b1033' stroke-width='2'/%3E%3C/svg%3E">
 <style>
@@ -29,7 +29,7 @@ main,header,footer{max-width:1180px;margin:auto;padding-inline:max(16px,4vw)}
 header{display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center;justify-content:space-between;padding-block:22px 0}
 h1{font-size:clamp(28px,4.4vw,42px)}header div{display:flex;flex-wrap:wrap;gap:8px}.lang{gap:0!important;border-radius:12px;box-shadow:inset 0 0 0 2px var(--line)}.lang button{background:none;color:var(--ink);padding:8px 13px}.lang [aria-pressed=true]{background:var(--ink);color:var(--bg)}
 </style>
-<header><h1 data-t="name">Wie hieß das noch?</h1><div><button class="plain" id="undo" data-t="undo">Zurück</button><button class="plain" id="reset" data-t="reset">Neu starten</button><button class="plain" id="setup" data-t="setup">Zugang</button><div class="lang" role="group" aria-label="Sprache / Language"><button data-lang="de" lang="de" aria-label="Deutsch">DE</button><button data-lang="en" lang="en" aria-label="English">EN</button></div></div></header>
+<header><h1 data-t="name">Wie hieß das noch?</h1><div><button class="plain" id="undo" data-t="undo">Zurück</button><button class="plain" id="reset" data-t="reset">Neu starten</button><button class="plain" id="setup">Verbinden</button><div class="lang" role="group" aria-label="Sprache / Language"><button data-lang="de" lang="de" aria-label="Deutsch">DE</button><button data-lang="en" lang="en" aria-label="English">EN</button></div></div></header>
 
 <style>
 main{display:grid;gap:28px 36px;padding-block:0 36px}
@@ -76,17 +76,19 @@ footer{padding-block:0 32px;font-size:14px}footer p{margin:0 0 6px;max-width:70c
 <footer><p id="log"></p><p data-t="foot">Die Fragen stellt Claude über dein eigenes Konto und dein Nutzungslimit. Die Prozente sind Schätzungen, und auch ein sicher klingender Treffer kann falsch sein.</p></footer>
 <style>
 dialog{width:min(520px,calc(100% - 32px));border:0;border-radius:22px;padding:24px;background:var(--side);color:var(--ink)}dialog::backdrop{background:#2b1033b0}
+details summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}details summary::before{content:'+';width:1.2em}details[open] summary::before{content:'–'}details[open]{display:grid;gap:10px}
 dialog form{display:grid;gap:12px;margin:0}dialog h2{font-size:27px}dialog p{margin:0;font-size:15px}dialog a{color:inherit;font-weight:700}
 dialog form input:not([type=checkbox]),select{min-height:48px;width:100%;border:2px solid var(--ink);border-radius:12px;background:var(--bg);color:var(--ink);padding:8px 12px;font:inherit}
 .chk{display:flex;gap:10px;align-items:center;font-weight:400;min-height:44px}dialog form .chk input{flex:none;min-height:0;width:22px;height:22px;accent-color:var(--bar)}
 </style>
 <dialog id="dlg" aria-labelledby="dt"><form id="keyform"><h2 id="dt" data-t="dTitle">Zugang zu Claude</h2>
-<p><span data-t="d1"></span> <a href="https://platform.claude.com/" target="_blank" rel="noopener">Claude Console</a><span data-t="d2"></span></p>
-<label for="key" data-t="dKey">API-Schlüssel</label><input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-…">
+<p id="state" role="status"></p>
+<button type="button" id="connect" data-do="connect"></button>
 <label for="model" data-t="dModel">Modell</label><select id="model"><option value="claude-sonnet-5-6" data-t="mS">Sonnet 5.6 (ausgewogen)</option><option value="claude-haiku-5-5" data-t="mH">Haiku 5.5 (schnell und günstig)</option><option value="claude-opus-5-6" data-t="mO">Opus 5.6 (für harte Fälle)</option></select>
 <label class="chk"><input id="keep" type="checkbox"><span data-t="dKeep"></span></label>
-<p data-t="dNote">Ohne Haken vergisst der Browser den Schlüssel, sobald du den Tab schließt.</p>
-<div class="row"><button data-t="dSave">Speichern</button><button type="button" class="plain" id="forget" data-t="dForget">Schlüssel löschen</button><button type="button" class="plain" id="close" data-t="stop">Abbrechen</button></div></form></dialog>
+<p data-t="dNote"></p>
+<details id="own"><summary data-t="ownKey"></summary><p><span data-t="d1"></span> <a href="https://platform.claude.com/" target="_blank" rel="noopener">Claude Console</a>.</p><label for="key" data-t="dKey"></label><input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-…"></details>
+<div class="row"><button data-t="dSave"></button><button type="button" class="plain" id="forget" data-t="dForget"></button><button type="button" class="plain" id="close" data-t="stop"></button></div></form></dialog>
 
 <script>{
 const $=i=>document.getElementById(i),E=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -116,12 +118,16 @@ pct:n=>n+'%',hit:'That’s it',miss:'Not this',c0:'Once there’s a lead, the mo
 yours:'Your clue',del:'Delete',delL:'Delete clue: ',out:'Ruled out',none:'Nothing yet.',log:'Recently found: ',bad:'The answer didn’t come through properly. Please try again.',
 err:{rate_limited:'Too many requests right now, or you’ve hit your limit. Try again later.',not_granted:'Claude can’t play along without your permission. Reload the page to grant it.',session_expired:'You’re signed out. Sign in again and retry.',sampling_disabled:'Claude isn’t available for this account here.',refused:'Claude didn’t want to answer that. Try rewording your last clue.',none:'Claude can’t be reached in this view. Open the page on claude.ai while signed in.'}}};
 const X={
-de:{setup:'Zugang',foot:'Die Fragen stellt Claude über deinen eigenen API-Schlüssel, die Kosten trägt dein Anthropic-Konto. Deine Hinweise gehen direkt aus dem Browser an Anthropic. Die Prozente sind Schätzungen, und auch ein sicher klingender Treffer kann falsch sein.',openSetup:'Zugang öffnen',
-dTitle:'Zugang zu Claude',d1:'Zum Raten brauchst du einen API-Schlüssel von Anthropic. Den bekommst du in der',d2:'. Leg am besten einen eigenen Schlüssel mit niedrigem Ausgabenlimit an.',dKey:'API-Schlüssel',dModel:'Modell',mS:'Sonnet 5.6 (ausgewogen)',mH:'Haiku 5.5 (schnell und günstig)',mO:'Opus 5.6 (für harte Fälle)',dKeep:'Auf diesem Gerät merken',dNote:'Ohne Haken vergisst der Browser den Schlüssel, sobald du den Tab schließt.',dSave:'Speichern',dForget:'Schlüssel löschen',saved:'Gespeichert, leer lassen zum Behalten'},
-en:{setup:'Access',foot:'Claude asks the questions using your own API key, and your Anthropic account pays for it. Your clues go straight from the browser to Anthropic. The percentages are estimates, and even a confident match can be wrong.',openSetup:'Open access settings',
-dTitle:'Access to Claude',d1:'To play, you need an API key from Anthropic. You can get one in the',d2:'. Ideally, create a separate key with a low spending limit.',dKey:'API key',dModel:'Model',mS:'Sonnet 5.6 (balanced)',mH:'Haiku 5.5 (fast and cheap)',mO:'Opus 5.6 (for tough cases)',dKeep:'Remember on this device',dNote:'If unchecked, the browser forgets the key when you close the tab.',dSave:'Save',dForget:'Delete key',saved:'Saved, leave empty to keep it'}};
-const XE={de:{nokey:'Zum Raten fehlt noch dein API-Schlüssel.',badkey:'Der API-Schlüssel wurde abgelehnt. Prüf ihn unter „Zugang“.',credit:'Das Guthaben in deinem Anthropic-Konto ist aufgebraucht.',model:'Dieses Modell ist mit deinem Schlüssel nicht verfügbar. Wähl unter „Zugang“ ein anderes.',busy:'Claude ist gerade überlastet. Versuch es gleich noch mal.',offline:'Keine Verbindung zu Claude. Prüf dein Netz oder einen Werbeblocker.'},
-en:{nokey:'You still need to add your API key.',badkey:'The API key was rejected. Check it under “Access”.',credit:'Your Anthropic account is out of credit.',model:'This model isn’t available with your key. Pick another one under “Access”.',busy:'Claude is overloaded right now. Try again in a moment.',offline:'Can’t reach Claude. Check your connection or ad blocker.'}};
+de:{foot:'Die Fragen stellt Claude, die Kosten trägt das Konto, das du verbindest. Deine Hinweise gehen an OpenRouter und von dort an Claude, mit eigenem Anthropic-Schlüssel direkt an Anthropic. Die Prozente sind Schätzungen, und auch ein sicher klingender Treffer kann falsch sein.',
+connect:'Verbinden',connected:'Verbunden',openSetup:'Verbindung öffnen',cTitle:'Kurz verbinden, dann geht’s los',cText:'Melde dich bei OpenRouter an und bestätige, dann rät Claude mit. Dein Konto dort braucht etwas Guthaben, bezahlt wird nach Verbrauch. Deine Antworten bleiben erhalten.',cGo:'Jetzt verbinden',cOwn:'Eigenen Schlüssel nutzen',linking:'Verbinde …',
+dTitle:'Verbindung zu Claude',sNone:'Noch nicht verbunden. Der Knopf bringt dich zu OpenRouter und danach wieder hierher.',sOR:'Verbunden über OpenRouter.',sAnt:'Verbunden mit deinem eigenen Anthropic-Schlüssel.',goOR:'Mit OpenRouter verbinden',againOR:'Neu mit OpenRouter verbinden',
+ownKey:'Lieber eigener Anthropic-Schlüssel?',d1:'Schlüssel mit niedrigem Ausgabenlimit anlegen in der',dKey:'API-Schlüssel',dModel:'Modell',mS:'Sonnet 5.6 (ausgewogen)',mH:'Haiku 5.5 (schnell und günstig)',mO:'Opus 5.6 (für harte Fälle)',dKeep:'Auf diesem Gerät verbunden bleiben',dNote:'An fremden Geräten den Haken entfernen. Dann endet die Verbindung mit dem Tab.',dSave:'Speichern',dForget:'Trennen'},
+en:{foot:'Claude asks the questions, and the account you connect pays for them. Your clues go to OpenRouter and from there to Claude, or straight to Anthropic if you use your own Anthropic key. The percentages are estimates, and even a confident match can be wrong.',
+connect:'Connect',connected:'Connected',openSetup:'Open connection',cTitle:'Connect once and you’re in',cText:'Sign in to OpenRouter and approve, and Claude can play along. Your account there needs a little credit, and you pay for what you use. Your answers are kept.',cGo:'Connect now',cOwn:'Use my own key',linking:'Connecting …',
+dTitle:'Connection to Claude',sNone:'Not connected yet. The button takes you to OpenRouter and then back here.',sOR:'Connected through OpenRouter.',sAnt:'Connected with your own Anthropic key.',goOR:'Connect with OpenRouter',againOR:'Reconnect with OpenRouter',
+ownKey:'Prefer your own Anthropic key?',d1:'Create a key with a low spending limit in the',dKey:'API key',dModel:'Model',mS:'Sonnet 5.6 (balanced)',mH:'Haiku 5.5 (fast and cheap)',mO:'Opus 5.6 (for tough cases)',dKeep:'Stay connected on this device',dNote:'Uncheck this on shared devices. The connection then ends with the tab.',dSave:'Save',dForget:'Disconnect'}};
+const XE={de:{badkey:'Die Verbindung gilt nicht mehr. Verbinde dich bitte neu.',credit:'Das Guthaben im verbundenen Konto reicht nicht. Lade es bei OpenRouter oder Anthropic auf und versuch es noch mal.',model:'Dieses Modell ist gerade nicht verfügbar. Wähl unter „Verbindung öffnen“ ein anderes.',busy:'Claude ist gerade überlastet. Versuch es gleich noch mal.',offline:'Keine Verbindung zu Claude. Prüf dein Netz oder einen Werbeblocker.',link:'Das Verbinden hat nicht geklappt. Versuch es bitte noch mal.'},
+en:{badkey:'The connection is no longer valid. Please reconnect.',credit:'The connected account doesn’t have enough credit. Top it up at OpenRouter or Anthropic and try again.',model:'This model isn’t available right now. Pick another one under “Open connection”.',busy:'Claude is overloaded right now. Try again in a moment.',offline:'Can’t reach Claude. Check your connection or ad blocker.',link:'Connecting didn’t work. Please try again.'}};
 for(const l in X){Object.assign(T[l],X[l]);Object.assign(T[l].err,XE[l])}
 let L='de',t=T.de,detail='';
 const fresh=k=>({phase:'start',kind:k||'film',draft:'',clues:[],no:[],cands:[],qs:[],guess:null,found:null,asked:0});
@@ -130,19 +136,61 @@ const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{retur
 const put=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
 let S=fresh(),hist=[],busy=null,err='',webOK=false,lastWeb=false;
 webOK=true;
-// Direkter Aufruf der Claude API. Der Schlüssel liegt nur im Browser, nie im Repository.
+// Zugang: entweder per Knopf über OpenRouter (OAuth mit PKCE) oder mit eigenem Anthropic-Schlüssel.
+// Der Schlüssel liegt nur im Browser, nie im Repository.
 const KK='wie-hiess-das-key',MK='wie-hiess-das-model';
 const store=(w,f)=>{try{return f(window[w])}catch{return null}};
 const getKey=()=>store('sessionStorage',x=>x.getItem(KK))||store('localStorage',x=>x.getItem(KK))||'';
 const dropKey=()=>['sessionStorage','localStorage'].forEach(w=>store(w,x=>x.removeItem(KK)));
-let memKey='';
+let memKey='',linking=false;
+const key=()=>getKey()||memKey,viaOR=k=>k.startsWith('sk-or-');
+const saveKey=(k,keep)=>{dropKey();memKey=k;store(keep?'localStorage':'sessionStorage',x=>x.setItem(KK,k))};
+const PK='wie-hiess-das-pkce',OR='https://openrouter.ai';
+const b64=u=>btoa(String.fromCharCode(...u)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const rnd=n=>b64(crypto.getRandomValues(new Uint8Array(n)));
+async function connect(){
+  const verifier=rnd(32),state=rnd(16),keep=$('dlg').open?$('keep').checked:true;
+  const challenge=b64(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier))));
+  if($('dlg').open)put(MK,$('model').value);
+  if(!store('sessionStorage',x=>{x.setItem(PK,JSON.stringify({verifier,state,keep}));return true})){err='link';$('dlg').close();return draw()}
+  location.assign(OR+'/auth?'+new URLSearchParams({callback_url:location.origin+location.pathname,code_challenge:challenge,code_challenge_method:'S256',state,key_label:'Wie hieß das noch?'}));
+}
+// Rückkehr von OpenRouter: Einmal-Code gegen einen Schlüssel tauschen.
+async function finishConnect(){
+  const u=new URLSearchParams(location.search),code=u.get('code'),raw=store('sessionStorage',x=>x.getItem(PK));
+  if(!raw)return;
+  store('sessionStorage',x=>x.removeItem(PK));
+  if(!code&&!u.get('error'))return;
+  history.replaceState(null,'',location.pathname+location.hash);
+  const p=JSON.parse(raw);linking=true;draw();
+  try{
+    if(!code||u.get('state')!==p.state)throw 0;
+    const res=await fetch(OR+'/api/v1/auth/keys',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({code,code_verifier:p.verifier,code_challenge_method:'S256'})});
+    const d=await res.json();if(!res.ok||typeof d.key!='string'||!d.key)throw 0;
+    saveKey(d.key,p.keep);linking=false;err='';
+    if(S.phase=='play'&&!S.qs.length&&!S.guess)ask(lastWeb);else draw();
+  }catch{linking=false;err='link';draw()}
+}
+const parse=out=>{const from=out.search(/\{\s*"candidates"/),to=out.lastIndexOf('}');
+  try{return JSON.parse(out.slice(from<0?out.indexOf('{'):from,to+1))}catch{throw{code:'invalid_json'}}};
+async function askOpenRouter(k,text,web,signal){
+  let res;const model='anthropic/'+load(MK,'claude-sonnet-5-6').replace(/-(\d+)-(\d+)$/,'-$1.$2');
+  try{res=await fetch(OR+'/api/v1/chat/completions',{method:'POST',signal,headers:{'content-type':'application/json',authorization:'Bearer '+k,'X-OpenRouter-Title':'Wie hiess das noch?'},
+    body:JSON.stringify({model,max_tokens:8000,messages:[{role:'user',content:text}],...(web?{tools:[{type:'openrouter:web_search',parameters:{max_results:5,max_total_results:15}}]}:{})})})}
+  catch{throw{code:signal.aborted?'cancelled':'offline'}}
+  const d=await res.json().catch(()=>({})),c=d.choices?.[0],e=d.error||c?.error;
+  if(!res.ok||e){const n=res.ok?+e.code:res.status;throw{code:({401:'badkey',402:'credit',404:'model',429:'rate_limited',502:'busy',503:'busy',529:'busy'})[n]||'api',detail:String(e?.message||n||'')}}
+  if(c?.finish_reason=='content_filter')throw{code:'refused'};
+  return parse(String(c?.message?.content??''));
+}
 async function askClaude(text,web,signal){
-  const key=getKey()||memKey;if(!key)throw{code:'nokey'};
+  const k=key();if(!k)throw{code:'nokey'};
+  if(viaOR(k))return askOpenRouter(k,text,web,signal);
   const messages=[{role:'user',content:text}];let out='';
   for(let i=0;i<4;i++){
     let res;
     try{res=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',signal,
-      headers:{'content-type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
+      headers:{'content-type':'application/json','x-api-key':k,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
       body:JSON.stringify({model:load(MK,'claude-sonnet-5-6'),max_tokens:8000,messages,...(web?{tools:[{type:'web_search_20250305',name:'web_search',max_uses:4}]}:{})})})}
     catch(e){throw{code:signal.aborted?'cancelled':'offline'}}
     const d=await res.json().catch(()=>({}));
@@ -152,8 +200,7 @@ async function askClaude(text,web,signal){
     if(d.stop_reason!='pause_turn')break;
     messages.push({role:'assistant',content:d.content});
   }
-  const from=out.search(/\{\s*"candidates"/),to=out.lastIndexOf('}');
-  try{return JSON.parse(out.slice(from<0?out.indexOf('{'):from,to+1))}catch{throw{code:'invalid_json'}}
+  return parse(out);
 }
 const Q=q=>typeof q=='number'?t.open[S.kind][q]:q,A=c=>c.q!=null&&t.ans[c.a]||c.a;
 
@@ -184,7 +231,7 @@ async function ask(web){
     S.guess=S.cands[0]?.percent>=75?S.cands[0]:null;
     if(!S.qs.length&&!S.guess)throw{code:'invalid_json'};
     busy=null;draw();
-  }catch(e){if(busy!==c)return;busy=null;if(e?.code!='cancelled')err=e?.code||'bad';detail=e?.detail||'';draw();if(e?.code=='nokey')openDlg()}
+  }catch(e){if(busy!==c)return;busy=null;if(e?.code!='cancelled')err=e?.code||'bad';detail=e?.detail||'';draw()}
 }
 const name=c=>c.title+(S.kind=='lied'&&c.who?' – '+c.who:'')+(c.year?' ('+c.year+')':'');
 const go=()=>{if(S.guess||S.qs.length)draw();else ask()};
@@ -195,16 +242,19 @@ const fact=x=>{stop();step();S.clues.push({a:x});S.qs=[];S.guess=null;S.phase='p
 
 function draw(){
   let h='';const s=$('screen'),a=document.activeElement,keep=a?.id==='draft'?[a.selectionStart,a.selectionEnd]:null;
-  if(S.phase=='start')h=`<p class="q">${t.what}</p><div class="row">${Object.entries(t.kind).map(([k,v])=>`<button data-kind="${k}" aria-pressed="${k==S.kind}">${v}</button>`).join('')}</div><label for="draft">${t.tell}</label><textarea id="draft" maxlength="3000" placeholder="${E(t.hint[S.kind])}">${E(S.draft)}</textarea><div class="row"><button data-do="start">${t.start}</button></div><p>${t.empty}</p>`;
+  if(S.phase=='start'&&!linking&&err!='link')h=`<p class="q">${t.what}</p><div class="row">${Object.entries(t.kind).map(([k,v])=>`<button data-kind="${k}" aria-pressed="${k==S.kind}">${v}</button>`).join('')}</div><label for="draft">${t.tell}</label><textarea id="draft" maxlength="3000" placeholder="${E(t.hint[S.kind])}">${E(S.draft)}</textarea><div class="row"><button data-do="start">${t.start}</button></div><p>${t.empty}</p>`;
   else if(S.phase=='found'){const n=encodeURIComponent(S.found.title+' '+(S.kind=='lied'?S.found.who:S.found.year));
     h=`<p>${t.found}</p><p class="q">${E(name(S.found))}</p>${S.kind!='lied'&&S.found.who?`<p>${E(S.found.who)}</p>`:''}<div class="row" style="gap:4px 22px"><a target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query=${n+(S.kind=='lied'?'':'%20Trailer')}">${t.yt}</a>${S.kind=='lied'?'':`<a target="_blank" rel="noopener" href="${t.jwUrl}${encodeURIComponent(S.found.title.replace(/\s*\(.*\)$/,''))}">${t.jw}</a>`}</div><div class="row"><button data-do="new">${t.next}</button><button class="plain" data-do="undo">${t.notIt}</button></div>`}
+  else if(linking)h=`<div class="noise" aria-hidden="true"></div><p class="q">${t.linking}</p>`;
   else if(busy)h=`<div class="noise" aria-hidden="true"></div><p class="q">${lastWeb?t.waitWeb:t.wait}</p><p>${t.minute}</p><div class="row"><button class="plain" data-do="stop">${t.stop}</button></div>`;
+  else if(err=='nokey'||err=='badkey'||err=='link')h=`<p class="q">${t.cTitle}</p><p>${err=='nokey'?t.cText:t.err[err]}</p><div class="row"><button data-do="connect">${t.cGo}</button><button class="plain" data-do="own">${t.cOwn}</button><button class="plain" data-do="calm">${t.stop}</button></div>`;
   else if(err)h=`<p class="q">${t.trouble}</p><p>${E(t.err[err]||t.bad+(detail?' ('+detail+')':''))}</p><div class="row"><button data-do="retry">${t.retry}</button><button class="plain" data-do="setup">${t.openSetup}</button></div>`;
   else if(S.guess)h=`<p>${t.isIt}</p><p class="q">${E(name(S.guess))}?</p><p>${E(S.guess.why)}</p><div class="row"><button data-do="hit">${t.yes}</button><button data-do="miss">${t.no}</button></div>`;
   else if(S.qs.length)h=`<p class="q">${E(Q(S.qs[0]))}</p><div class="row">${Object.entries(t.ans).map(([k,v])=>`<button data-a="${k}"${k=='u'?' class="plain"':''}>${v}</button>`).join('')}</div>`;
   else h=`<p class="q">${t.paused}</p><div class="row"><button data-do="retry">${t.go}</button></div>`;
   if(s.dataset.h!==h||S.phase=='start'){s.innerHTML=h;s.dataset.h=h}
   if(keep){$('draft')?.focus();$('draft')?.setSelectionRange(...keep)}
+  $('setup').textContent=key()?t.connected:t.connect;
   $('count').textContent=S.phase=='start'?'':t.count(S.asked);
   $('clueform').hidden=S.phase!='play';$('undo').disabled=!hist.length;
   $('cands').innerHTML=S.cands.map((c,i)=>`<li><div class="t"><span>${E(name(c))}</span><span>${t.pct(c.percent)}</span></div><div class="m"><b style="width:${c.percent}%"></b></div><p>${E(c.why)}</p>${S.phase=='play'?`<div class="row"><button data-hit="${i}">${t.hit}</button><button class="plain" data-no="${i}">${t.miss}</button></div>`:''}</li>`).join('')||`<li>${S.phase=='start'?t.c0:t.c1}</li>`;
@@ -223,13 +273,16 @@ function setLang(l,save){
   if(S.phase=='play'&&(busy||S.guess||typeof S.qs[0]=='string'))ask();else draw();
 }
 const back=()=>{if(!hist.length)return;stop();err='';S=JSON.parse(hist.pop());draw()};
-const openDlg=()=>{$('key').value='';$('key').placeholder=getKey()||memKey?t.saved:'sk-ant-…';$('model').value=load(MK,'claude-sonnet-5-6');if(!$('model').value)$('model').selectedIndex=0;$('keep').checked=!!store('localStorage',x=>x.getItem(KK));if(!$('dlg').open)$('dlg').showModal()};
-$('setup').onclick=openDlg;$('close').onclick=()=>$('dlg').close();
-$('forget').onclick=()=>{dropKey();memKey='';$('dlg').close()};
-$('keyform').onsubmit=e=>{e.preventDefault();const k=$('key').value.trim()||getKey()||memKey;put(MK,$('model').value);
-  if(k){dropKey();memKey=k;store($('keep').checked?'localStorage':'sessionStorage',x=>x.setItem(KK,k))}
-  $('key').value='';$('dlg').close();if(k&&err&&S.phase=='play')ask(lastWeb)};
-const DO={setup:openDlg,undo:back,stop(){stop();draw()},retry(){ask(lastWeb)},hit(){hit(S.guess)},miss(){reject(S.guess)},
+const openDlg=own=>{const k=key(),or=viaOR(k);$('key').value='';$('own').open=own===true||!!k&&!or;
+  $('state').textContent=!k?t.sNone:or?t.sOR:t.sAnt;$('connect').textContent=or?t.againOR:t.goOR;$('connect').className=k?'plain':'';$('forget').hidden=!k;
+  $('model').value=load(MK,'claude-sonnet-5-6');if(!$('model').value)$('model').selectedIndex=0;
+  $('keep').checked=!k||!!store('localStorage',x=>x.getItem(KK));if(!$('dlg').open)$('dlg').showModal();if(own===true)$('key').focus()};
+$('setup').onclick=()=>openDlg();$('close').onclick=()=>$('dlg').close();
+$('forget').onclick=()=>{dropKey();memKey='';$('dlg').close();draw()};
+$('keyform').onsubmit=e=>{e.preventDefault();const k=$('key').value.trim()||key();put(MK,$('model').value);
+  if(k)saveKey(k,$('keep').checked);
+  $('key').value='';$('dlg').close();if(k&&err&&S.phase=='play')ask(lastWeb);else{if(k)err='';draw()}};
+const DO={setup:()=>openDlg(),own:()=>openDlg(true),connect,calm(){err='';draw()},undo:back,stop(){stop();draw()},retry(){ask(lastWeb)},hit(){hit(S.guess)},miss(){reject(S.guess)},
   new(){stop();err='';step();S=fresh(S.kind);draw()},
   start(){step();S.phase='play';const x=S.draft.trim();if(x){S.clues.push({a:x});ask()}else{S.qs=[0,1,2];draw()}}};
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
@@ -242,5 +295,5 @@ $('undo').onclick=back;$('reset').onclick=DO.new;$('web').onclick=()=>ask(true);
 document.addEventListener('input',e=>{if(e.target.id=='draft'){S.draft=e.target.value;put(KEY,{S,hist:hist.slice(-20)})}});
 $('clueform').onsubmit=e=>{e.preventDefault();const x=$('clue').value.trim();if(!x)return;$('clue').value='';fact(x)};
 const boot=d=>{const w=load(LK,null)||location.hash.slice(1);setLang(T[w]?w:/^de/i.test(navigator.language)?'de':'en');const v=d?.S?d:load(KEY,null);if(v?.S?.phase){S={...fresh(),...v.S};hist=Array.isArray(v.hist)?v.hist:[]}if(d?.clue)$('clue').value=d.clue;draw()};
-boot();
+boot();finishConnect();
 }</script></body></html>
