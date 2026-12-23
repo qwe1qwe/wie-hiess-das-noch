@@ -137,7 +137,7 @@ async function ask(){
     busy=null;draw();
   }catch(e){if(busy!==c)return;busy=null;if(e?.code!='cancelled')err=e?.code||'bad';draw()}
 }
-const name=c=>c.title+(S.kind=='lied'&&c.who?' – '+c.who:'')+(c.year?' ('+c.year+')':'');
+const name=c=>c.title+(S.kind=='lied'&&c.who?' – '+c.who:'')+(c.year&&!c.title.includes(c.year)?' ('+c.year+')':'');
 const go=()=>{if(S.guess||S.qs.length)draw();else ask()};
 const answer=a=>{if(busy||!S.qs.length)return;step();err='';S.clues.push({q:S.qs.shift(),a});S.asked++;go()};
 const reject=c=>{stop();err='';step();S.no.push(name(c));S.cands=S.cands.filter(x=>name(x)!=name(c));S.guess=null;go()};
