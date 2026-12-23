@@ -89,7 +89,7 @@ wait:'Moment, ich hab’s gleich …',minute:'Das kann bis zu einer Minute dauer
 isIt:'Ich glaub, ich hab’s. Ist es …',yes:'Ja, genau!',no:'Nein',paused:'Kurz angehalten',go:'Weiterraten',count:n=>n==1?'1 Frage beantwortet':n+' Fragen beantwortet',
 pct:n=>n+' %',hit:'Das ist es',miss:'Nicht das',c0:'Sobald es eine Spur gibt, stehen hier die wahrscheinlichsten Titel.',c1:'Noch keine Spur. Nach ein paar Antworten wird es konkreter.',
 yours:'Dein Hinweis',del:'Löschen',delL:'Hinweis löschen: ',out:'Ausgeschlossen',none:'Noch nichts.',log:'Zuletzt gefunden: ',bad:'Die Antwort kam nicht richtig an. Versuch es noch mal.',
-err:{rate_limited:'Das ging etwas zu schnell. Warte eine Minute und versuch es noch mal.',quota:'Das Gratis-Kontingent für heute ist aufgebraucht. Ab 1 Uhr nachts (im Sommer 2 Uhr) geht es weiter, dein Spiel bleibt gespeichert.',busy:'Die KI ist gerade überlastet. Versuch es gleich noch mal.',offline:'Keine Verbindung zum Ratedienst. Prüf dein Netz oder einen Werbeblocker.'}},
+err:{rate_limited:'Das ging etwas zu schnell. Warte eine Minute und versuch es noch mal.',quota:'Das Gratis-Kontingent für heute ist aufgebraucht. Ab 1 Uhr nachts (im Sommer 2 Uhr) geht es weiter, dein Spiel bleibt gespeichert.',busy:'Die KI ist gerade überlastet. Versuch es gleich noch mal.',slow:'Die KI hat sich verhaspelt und nicht rechtzeitig geantwortet. Beim nächsten Versuch klappt es meistens.',offline:'Keine Verbindung zum Ratedienst. Prüf dein Netz oder einen Werbeblocker.'}},
 en:{name:'What was it called?',undo:'Back',reset:'Start over',more:'Remembered something else?',moreEx:'e.g. there was a yellow car',throwIn:'Add clue',maybe:'Could be',known:'What we know',
 foot:'An AI at Cloudflare asks the questions, so your clues are sent there. Everyone shares a fixed free allowance per day. The percentages are estimates, and even a confident match can be wrong.',
 kind:{film:'Movie',serie:'TV show',lied:'Song'},ans:{y:'Yes',n:'No',py:'Probably',pn:'Probably not',u:'Don’t know'},
@@ -101,7 +101,7 @@ wait:'Hang on, I’ve almost got it …',minute:'This can take up to a minute.',
 isIt:'I think I’ve got it. Is it …',yes:'Yes, that’s it!',no:'No',paused:'Paused',go:'Keep guessing',count:n=>n==1?'1 question answered':n+' questions answered',
 pct:n=>n+'%',hit:'That’s it',miss:'Not this',c0:'Once there’s a lead, the most likely titles show up here.',c1:'No lead yet. A few more answers will narrow it down.',
 yours:'Your clue',del:'Delete',delL:'Delete clue: ',out:'Ruled out',none:'Nothing yet.',log:'Recently found: ',bad:'The answer didn’t come through properly. Please try again.',
-err:{rate_limited:'That was a bit fast. Wait a minute and try again.',quota:'Today’s free allowance is used up. It resets at midnight UTC, and your game stays saved.',busy:'The AI is overloaded right now. Try again in a moment.',offline:'Can’t reach the guessing service. Check your connection or ad blocker.'}}};
+err:{rate_limited:'That was a bit fast. Wait a minute and try again.',quota:'Today’s free allowance is used up. It resets at midnight UTC, and your game stays saved.',busy:'The AI is overloaded right now. Try again in a moment.',slow:'The AI got stuck and didn’t answer in time. It usually works on the next try.',offline:'Can’t reach the guessing service. Check your connection or ad blocker.'}}};
 let L='de',t=T.de;
 const fresh=k=>({phase:'start',kind:k||'film',draft:'',clues:[],no:[],cands:[],qs:[],guess:null,found:null,asked:0});
 const KEY='wie-hiess-das-1',LOG='wie-hiess-das-log',LK='wie-hiess-das-lang';
@@ -113,9 +113,9 @@ const API='https://wie-hiess-das-noch.julian-stadler97.workers.dev/';
 // Reste der früheren Version aufräumen, die noch Schlüssel im Browser hatte.
 for(const w of['localStorage','sessionStorage'])for(const k of['key','model','pkce'])try{window[w].removeItem('wie-hiess-das-'+k)}catch{}
 async function guess(signal){
-  let res;
-  try{res=await fetch(API,{method:'POST',signal,headers:{'content-type':'application/json'},body:JSON.stringify({kind:S.kind,lang:L,no:S.no,clues:S.clues.map(c=>c.q!=null?{q:Q(c.q),a:A(c)}:{a:c.a})})})}
-  catch{throw{code:signal.aborted?'cancelled':'offline'}}
+  let res;const slow=AbortSignal.timeout(55000);
+  try{res=await fetch(API,{method:'POST',signal:AbortSignal.any([signal,slow]),headers:{'content-type':'application/json'},body:JSON.stringify({kind:S.kind,lang:L,no:S.no,clues:S.clues.map(c=>c.q!=null?{q:Q(c.q),a:A(c)}:{a:c.a})})})}
+  catch{throw{code:signal.aborted?'cancelled':slow.aborted?'slow':'offline'}}
   const d=await res.json().catch(()=>({}));
   if(!res.ok)throw{code:d.error};
   return d;
@@ -125,7 +125,7 @@ const Q=q=>typeof q=='number'?t.open[S.kind][q]:q,A=c=>c.q!=null&&t.ans[c.a]||c.
 const step=()=>{hist.push(JSON.stringify(S));if(hist.length>60)hist.shift()};
 const stop=()=>{busy?.abort();busy=null};
 async function ask(){
-  stop();err='';const c=busy=new AbortController();draw();
+  stop();err='';const c=busy=new AbortController(),t0=Date.now();draw();const tick=setInterval(()=>{if(busy!==c)return clearInterval(tick);const e=$('secs');if(e)e.textContent=Math.round((Date.now()-t0)/1000)+' s'},1000);
   try{
     const r=await guess(c.signal);
     if(busy!==c)return;
@@ -149,7 +149,7 @@ function draw(){
   if(S.phase=='start')h=`<p class="q">${t.what}</p><div class="row">${Object.entries(t.kind).map(([k,v])=>`<button data-kind="${k}" aria-pressed="${k==S.kind}">${v}</button>`).join('')}</div><label for="draft">${t.tell}</label><textarea id="draft" maxlength="3000" placeholder="${E(t.hint[S.kind])}">${E(S.draft)}</textarea><div class="row"><button data-do="start">${t.start}</button></div><p>${t.empty}</p>`;
   else if(S.phase=='found'){const n=encodeURIComponent(S.found.title+' '+(S.kind=='lied'?S.found.who:S.found.year));
     h=`<p>${t.found}</p><p class="q">${E(name(S.found))}</p>${S.kind!='lied'&&S.found.who?`<p>${E(S.found.who)}</p>`:''}<div class="row" style="gap:4px 22px"><a target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query=${n+(S.kind=='lied'?'':'%20Trailer')}">${t.yt}</a>${S.kind=='lied'?'':`<a target="_blank" rel="noopener" href="${t.jwUrl}${encodeURIComponent(S.found.title.replace(/\s*\(.*\)$/,''))}">${t.jw}</a>`}</div><div class="row"><button data-do="new">${t.next}</button><button class="plain" data-do="undo">${t.notIt}</button></div>`}
-  else if(busy)h=`<div class="noise" aria-hidden="true"></div><p class="q">${t.wait}</p><p>${t.minute}</p><div class="row"><button class="plain" data-do="stop">${t.stop}</button></div>`;
+  else if(busy)h=`<div class="noise" aria-hidden="true"></div><p class="q">${t.wait}</p><p>${t.minute} <span id="secs" aria-hidden="true"></span></p><div class="row"><button class="plain" data-do="stop">${t.stop}</button></div>`;
   else if(err)h=`<p class="q">${t.trouble}</p><p>${E(t.err[err]||t.bad)}</p><div class="row"><button data-do="retry">${t.retry}</button></div>`;
   else if(S.guess)h=`<p>${t.isIt}</p><p class="q">${E(name(S.guess))}?</p><p>${E(S.guess.why)}</p><div class="row"><button data-do="hit">${t.yes}</button><button data-do="miss">${t.no}</button></div>`;
   else if(S.qs.length)h=`<p class="q">${E(Q(S.qs[0]))}</p><div class="row">${Object.entries(t.ans).map(([k,v])=>`<button data-a="${k}"${k=='u'?' class="plain"':''}>${v}</button>`).join('')}</div>`;

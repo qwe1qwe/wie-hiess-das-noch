@@ -2,7 +2,11 @@
 // Einzige Einstellung im Dashboard: eine Workers-AI-Bindung mit dem Namen AI.
 // Der Prompt entsteht hier, damit niemand den Dienst als allgemeine Gratis-KI benutzen kann.
 const ORIGINS = ['https://qwe1qwe.github.io'];
-const MODELS = ['@cf/openai/gpt-oss-120b', '@cf/google/gemma-4-26b-a4b-it'];
+// Der Reihe nach probiert. Wer nicht rechtzeitig antwortet, wird übersprungen.
+const TRIES = [
+  { model: '@cf/openai/gpt-oss-120b', seconds: 25, extra: { reasoning_effort: 'low' } },
+  { model: '@cf/google/gemma-4-26b-a4b-it', seconds: 20, extra: { chat_template_kwargs: { enable_thinking: false } } },
+];
 const PER_MINUTE = 10;
 const KIND = { film: 'Film', serie: 'Serie', lied: 'Lied (Titel und Interpret)' };
 const hits = new Map();
@@ -33,20 +37,27 @@ export default {
       { role: 'system', content: rules(game) },
       { role: 'user', content: JSON.stringify({ hinweise: game.clues, ausgeschlossen: game.no }) },
     ];
-    for (const model of MODELS) {
+    for (const { model, seconds, extra } of TRIES) {
+      const started = Date.now();
       try {
-        const answer = pick(textOf(await env.AI.run(model, { messages, max_tokens: 3000, temperature: 0.3 })));
-        if (answer) return reply(answer);
-        console.log(model, 'ohne brauchbares JSON');
+        const answer = pick(textOf(await within(seconds, env.AI.run(model, { messages, max_tokens: 3000, temperature: 0.3, ...extra }))));
+        if (answer) return reply({ ...answer, model });
+        console.log(model, 'ohne brauchbares JSON', Date.now() - started);
       } catch (e) {
         const m = String(e?.message || e);
-        console.log(model, m);
+        console.log(model, m, Date.now() - started);
         if (/3036|4006|daily free allocation/i.test(m)) return reply({ error: 'quota' }, 429);
       }
     }
     return reply({ error: 'busy' }, 503);
   },
 };
+
+function within(seconds, work) {
+  let timer;
+  const late = new Promise((_, no) => { timer = setTimeout(() => no(new Error('Zeit abgelaufen')), seconds * 1000); });
+  return Promise.race([work, late]).finally(() => clearTimeout(timer));
+}
 
 // Einfache Bremse je Besucher. Sie gilt pro Cloudflare-Instanz, die harte Grenze ist das Gratis-Kontingent.
 function tooMany(ip) {
